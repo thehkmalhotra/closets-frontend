@@ -1,94 +1,125 @@
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
-import Nav from '../components/Nav'
-import { api } from '../lib/api'
+import Avatar from '../components/Avatar'
+import Chips from '../components/Chips'
+import Cover from '../components/Cover'
+import Icon from '../components/Icon'
+import MenuBar from '../components/MenuBar'
+import Sheet from '../components/Sheet'
+import TopBar from '../components/TopBar'
+import { api } from '../utils/api'
+import { plural } from '../utils/helpers'
 
-const categories = ['All', 'Music', 'Movies', 'Books', 'Fashion', 'Food', 'Travel', 'Places']
-
-export default function Incognito({ toast }) {
+export default function Incognito({ user, showToast }) {
   const router = useRouter()
+  const [type, setType] = useState('All')
   const [cards, setCards] = useState(null)
-  const [category, setCategory] = useState('All')
-  const [unlocks, setUnlocks] = useState({ unlocked: 0, revealsLeft: 0 })
-  const [reveal, setReveal] = useState(null)
-  const [loaded, setLoaded] = useState(0)
+  const [unlocks, setUnlocks] = useState({ unlocked: 0, revealsLeft: 0, plan: 'free' })
+  const [found, setFound] = useState(null) // the person we just revealed
+  const [premium, setPremium] = useState(false)
 
-  const loadUnlocks = () => api('/incognito/unlocks').then(setUnlocks).catch(() => {})
-  const load = () => api('/incognito' + (category === 'All' ? '' : `?category=${category}`)).then(list => {
-    setCards(list)
-    setLoaded(Date.now())
-  }).catch(error => {
-    toast(error.message)
-    if (error.message.startsWith('Complete')) router.push('/profile')
-  })
-
-  useEffect(() => { load() }, [category])
-  useEffect(() => { loadUnlocks() }, [])
-
-  useEffect(() => {
-    const opened = {}
-    const report = id => {
-      const dwellTime = Math.round((Date.now() - opened[id]) / 1000)
-      delete opened[id]
-      if (dwellTime > 2) api(`/incognito/cards/${id}`, 'POST', { action: 'dwell', dwellTime }).catch(() => {})
-    }
-    const watcher = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
-      if (isIntersecting) opened[target.dataset.card] = Date.now()
-      else if (opened[target.dataset.card]) report(target.dataset.card)
-    }), { threshold: 0.9 })
-    document.querySelectorAll('[data-card]').forEach(card => watcher.observe(card))
-    return () => {
-      watcher.disconnect()
-      Object.keys(opened).forEach(report)
-    }
-  }, [loaded])
-
-  async function act(card, action) {
+  async function load() {
     try {
-      const { state } = await api(`/incognito/cards/${card._id}`, 'POST', { action })
-      setCards(old => action === 'skip' ? old.filter(item => item._id !== card._id) : old.map(item => item._id === card._id ? { ...item, state } : item))
-      loadUnlocks()
+      setCards(await api('/incognito' + (type === 'All' ? '' : '?category=' + type)))
+      setUnlocks(await api('/incognito/unlocks'))
     } catch (error) {
-      toast(error.message)
+      showToast(error.message)
+    }
+  }
+  useEffect(() => {
+    if (user.active) load()
+  }, [type])
+
+  // Pick a card, or skip it. Doing it again takes it back.
+  async function choose(card, action) {
+    const old = card.state
+    const state = { like: 'liked', skip: 'skipped' }[action]
+    const next = old === state ? 'new' : state
+    const show = (state) => setCards((cards) => cards.map((item) => (item._id === card._id ? { ...item, state: state } : item)))
+    show(next)
+    try {
+      const { unlocked } = await api('/incognito/cards/' + card._id, 'POST', { action: next === 'new' ? 'undo' : action })
+      if (unlocked > unlocks.unlocked) showToast(unlocked + (unlocked === 1 ? ' match' : ' matches') + ' unlocked ✦')
+      if (unlocked !== undefined) setUnlocks((old) => ({ ...old, unlocked: unlocked }))
+    } catch (error) {
+      show(old)
+      showToast(error.message)
     }
   }
 
-  async function revealMatch() {
+  async function reveal() {
+    if (unlocks.revealsLeft === 0) return setPremium(true)
     try {
-      setReveal(await api('/incognito/reveal', 'POST'))
-      loadUnlocks()
+      setFound(await api('/incognito/reveal', 'POST'))
+      setUnlocks(await api('/incognito/unlocks'))
     } catch (error) {
-      toast(error.message)
+      showToast(error.message)
+    }
+  }
+
+  async function goPremium() {
+    try {
+      await api('/account/plan', 'PUT', { plan: 'premium' })
+      setUnlocks(await api('/incognito/unlocks'))
+      setPremium(false)
+      showToast('You are premium now')
+    } catch (error) {
+      showToast(error.message)
     }
   }
 
   return (
     <>
-      <Nav />
-      <h1>Incognito</h1>
-      <p>Like things without seeing who added them. When you share enough with someone, a match unlocks.</p>
-      <div className="box">
-        <h2>{unlocks.unlocked} {unlocks.unlocked === 1 ? 'match' : 'matches'} unlocked</h2>
-        <button disabled={!unlocks.unlocked} onClick={revealMatch}>Reveal one ({unlocks.revealsLeft} left this week)</button>
-        {reveal && (
-          <div className="item">
-            <span>{reveal.firstName}, {reveal.age}<small>You both like: {reveal.shared.map(item => item.title).join(', ')}</small></span>
-            <button onClick={() => router.push(`/user/${reveal.userId}`)}>View profile</button>
-          </div>
-        )}
-      </div>
-      <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{categories.map(name => <option key={name}>{name}</option>)}</select>
-      <button onClick={load}>Load more</button>
-      {cards?.map(card => (
-        <div key={card._id} className="item" data-card={card._id}>
-          {card.image && <img src={card.image} alt="" />}
-          <span>{card.title}<small>{card.category}{card.subtitle && ` · ${card.subtitle}`}</small></span>
-          {card.state === 'liked'
-            ? <button onClick={() => act(card, 'undo')}>Undo like</button>
-            : <><button onClick={() => act(card, 'like')}>Like</button><button onClick={() => act(card, 'skip')}>Skip</button></>}
+      <TopBar
+        title="Incognito"
+        left={<Link href="/discover" className="ic1 on" aria-label="Leave incognito"><Icon name="incognito" /></Link>}
+        right={<button className="ic1" onClick={load} aria-label="Shuffle"><Icon name="shuffle" /></button>}
+      />
+      <div className="body">
+        <section className={'ref' + (unlocks.unlocked > 0 ? ' has' : '')}>
+          <h3>{unlocks.unlocked > 0 ? unlocks.unlocked + (unlocks.unlocked === 1 ? ' match' : ' matches') + '\nunlocked' : 'Same song.\nNew story.'}</h3>
+          <p className="hd">//{unlocks.unlocked > 0 ? plural(unlocks.revealsLeft, 'reveal') + ' left this week' : 'interests first, people later'}</p>
+          <p className="tx">{unlocks.unlocked > 0 ? 'You keep picking the same things. Want to see who it is?' : 'Pick what feels like you. Choose a few interests from the same person to uncover a connection.'}</p>
+          {unlocks.unlocked > 0 && <button className="go pill" onClick={reveal}>Reveal a match</button>}
+        </section>
+        <div style={{ height: unlocks.unlocked > 0 ? 36 : 12 }}></div>
+        <Chips options={['All', 'Music', 'Movies', 'Books', 'Fashion', 'Places', 'Food', 'Travel']} value={type} onChange={setType} />
+        {cards?.length === 0 && <p className="note">Nothing new here right now. Try another topic, or come back later.</p>}
+        <div className="anon">
+          {(cards || []).map((card) => (
+            <div key={card._id} className={card.state === 'skipped' ? 'gone' : ''}>
+              <button aria-pressed={card.state === 'liked'} onClick={() => choose(card, 'like')}>
+                <small>{card.category}</small>
+                <Cover type={card.category.toLowerCase()} title={card.title} image={card.image} small />
+                {card.title}
+                <small>{card.subtitle}</small>
+                <b>{card.state === 'liked' ? '✓ Selected' : '+ Same here'}</b>
+              </button>
+              <button className="no" aria-pressed={card.state === 'skipped'} aria-label={'Not for me: ' + card.title} onClick={() => choose(card, 'skip')}><Icon name="close" /></button>
+            </div>
+          ))}
         </div>
-      ))}
-      {cards?.length === 0 && <p>Nothing new here.</p>}
+      </div>
+      <MenuBar active="Discover" user={user} />
+
+      {found && (
+        <Sheet title="A surprise connection." onClose={() => setFound(null)}>
+          <div className="big1"><Avatar name={found.firstName} photo={found.photo} round /></div>
+          <h3 className="center">{found.firstName}, {found.age}</h3>
+          <p className="center">You both picked {found.shared.length} of the same interests.</p>
+          <ul>{found.shared.map((item) => <li key={item.title}>{[...new Set([item.title, item.category.toLowerCase()])].join(', ')}</li>)}</ul>
+          <button className="go" onClick={() => router.push('/discover?id=' + found.userId)}>See {found.firstName}’s profile</button>
+          <button className="alt" onClick={() => setFound(null)}>Keep exploring</button>
+        </Sheet>
+      )}
+
+      {premium && (
+        <Sheet title="No reveals left" onClose={() => setPremium(false)}>
+          <p>You used your reveals for this week. {unlocks.plan === 'free' ? 'Premium gives you more every week.' : 'New ones arrive soon.'}</p>
+          {unlocks.plan === 'free' && <button className="go" style={{ marginTop: 12 }} onClick={goPremium}>Go premium</button>}
+        </Sheet>
+      )}
     </>
   )
 }

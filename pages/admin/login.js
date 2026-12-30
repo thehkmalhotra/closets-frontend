@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/router'
-import { api } from '../../lib/api'
+import { api } from '../../utils/api'
 
 export default function AdminLogin({ toast }) {
   const router = useRouter()

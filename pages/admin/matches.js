@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import AdminNav from '../../components/AdminNav'
 import Table from '../../components/Table'
-import { api } from '../../lib/api'
-import { timeAgo } from '../../lib/format'
+import { api } from '../../utils/api'
+import { timeAgo } from '../../utils/format'
 
 export default function AdminMatches({ toast }) {
   const [matches, setMatches] = useState([])

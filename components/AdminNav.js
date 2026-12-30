@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { api } from '../lib/api'
+import { api } from '../utils/api'
 
 const links = [['Overview', '/admin'], ['Users', '/admin/users'], ['Reports', '/admin/reports'], ['Content', '/admin/content'], ['Matches', '/admin/matches'], ['Events', '/admin/events'], ['Compare', '/admin/compare'], ['Algorithm', '/admin/algorithm']]
 

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import AdminNav from '../../components/AdminNav'
-import { api } from '../../lib/api'
-import { timeAgo } from '../../lib/format'
+import { api } from '../../utils/api'
+import { timeAgo } from '../../utils/format'
 
 export default function Reports({ toast }) {
   const [status, setStatus] = useState('open')

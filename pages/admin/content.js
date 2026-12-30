@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import AdminNav from '../../components/AdminNav'
 import AdminBlock from '../../components/AdminBlock'
-import { api } from '../../lib/api'
+import { api } from '../../utils/api'
 
 const types = ['', 'outfit', 'live', 'gallery', 'prompts', 'poke', 'social', 'music', 'movies', 'books', 'places']
 

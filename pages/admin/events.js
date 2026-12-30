@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import AdminNav from '../../components/AdminNav'
 import Table from '../../components/Table'
-import { api } from '../../lib/api'
+import { api } from '../../utils/api'
 
 export default function Events({ toast }) {
   const [data, setData] = useState({ list: [], actions: [] })

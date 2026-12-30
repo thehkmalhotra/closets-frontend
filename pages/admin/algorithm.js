@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import AdminNav from '../../components/AdminNav'
-import { api } from '../../lib/api'
+import { api } from '../../utils/api'
 
 const groups = {
   weights: ['Compatibility score', 'How much each signal counts. Learning changes these over time.', { exact: 'Exact overlap', semantic: 'Semantic similarity', behavioural: 'Behavioural similarity' }],

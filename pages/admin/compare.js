@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import AdminNav from '../../components/AdminNav'
 import Table from '../../components/Table'
-import { api } from '../../lib/api'
-import { percent } from '../../lib/format'
+import { api } from '../../utils/api'
+import { percent } from '../../utils/format'
 
 export default function Compare({ toast }) {
   const [users, setUsers] = useState([])

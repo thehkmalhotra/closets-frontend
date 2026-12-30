@@ -1,127 +1,103 @@
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
-import Nav from '../components/Nav'
-import { api } from '../lib/api'
+import MenuBar from '../components/MenuBar'
+import Sheet from '../components/Sheet'
+import Switch from '../components/Switch'
+import TopBar from '../components/TopBar'
+import { api } from '../utils/api'
 
-const visibility = { lastName: 'Last name', gender: 'Gender', religion: 'Religion', interestedIn: 'Interested in', relationshipType: 'Relationship type', hometown: 'Hometown', pronouns: 'Pronouns', height: 'Height', ethnicity: 'Ethnicity', sexuality: 'Sexuality', intent: 'Looking for', job: 'Job', city: 'City and distance' }
-const alerts = { likes: 'Likes and pokes', matches: 'Matches', messages: 'Messages', unlocks: 'Incognito unlocks' }
-
-const forms = {
-  email: { title: 'Change email', fields: [['contact', 'New email', 'email']] },
-  phone: { title: 'Change phone', fields: [['contact', 'New phone, like +49…', 'tel']] },
-  code: { title: 'Enter the code', fields: [['code', 'Code', 'text']] },
-  support: { title: 'Contact support', fields: [['details', 'How can we help?', 'text']] },
-  delete: { title: 'Delete account forever?', fields: [['confirm', 'Type DELETE', 'text']] }
-}
-
-export default function Settings({ toast }) {
+export default function Settings({ user, refresh, showToast }) {
   const router = useRouter()
   const [account, setAccount] = useState(null)
-  const [profile, setProfile] = useState(null)
-  const [blocked, setBlocked] = useState([])
-  const [form, setForm] = useState('')
-  const [values, setValues] = useState({})
+  const [hidden, setHidden] = useState([])
+  const [popup, setPopup] = useState(null) // 'help' or 'delete'
+  const [text, setText] = useState('')
 
   function load() {
-    api('/account').then(setAccount).catch(error => toast(error.message))
-    api('/profile').then(data => setProfile(data.profile)).catch(() => {})
-    api('/safety/blocked').then(setBlocked).catch(() => {})
+    Promise.all([api('/account'), api('/safety/blocked')]).then(([account, hidden]) => {
+      setAccount(account)
+      setHidden(hidden)
+    }).catch((error) => showToast(error.message))
   }
-
-  useEffect(load, [])
+  useEffect(() => {
+    load()
+    api('/notifications/read', 'PUT').catch(() => {})
+  }, [])
 
   async function run(path, method, body, message) {
     try {
-      const data = await api(path, method, body)
-      if (message) toast(message)
-      load()
-      return data
+      await api(path, method, body)
+      await refresh()
+      if (message) showToast(message)
+      return true
     } catch (error) {
-      toast(error.message)
+      showToast(error.message)
     }
   }
 
-  function openForm(name) {
-    setValues({})
-    setForm(name)
-    window.scrollTo(0, 0)
-  }
-
-  async function logout() {
-    await api('/auth/logout', 'POST').catch(() => {})
+  async function leave(path, method, body) {
+    if (!await run(path, method, body)) return
+    localStorage.removeItem('mia-missions')
     router.push('/')
   }
 
-  async function logoutAll() {
-    if (await run('/auth/logout-all', 'POST')) router.push('/')
+  async function changePlan() {
+    const premium = account.plan === 'premium'
+    if (await run('/account/plan', 'PUT', { plan: premium ? 'free' : 'premium' }, premium ? 'You are on the free plan' : 'You are premium now')) load()
   }
 
-  async function submit(e) {
-    e.preventDefault()
-    if (form === 'email' || form === 'phone') {
-      const data = await run('/auth/contact', 'POST', values)
-      if (!data) return
-      toast(data.testCode ? `Test code: ${data.testCode}` : 'Code sent')
-      return setForm('code')
-    }
-    const requests = {
-      code: ['/auth/contact/verify', 'POST', 'Saved'],
-      support: ['/safety/support', 'POST', 'We got your message'],
-      delete: ['/account', 'DELETE']
-    }
-    const [path, method, message] = requests[form]
-    const data = await run(path, method, values, message)
-    if (!data) return
-    setForm('')
-    if (form === 'delete') logout()
+  async function sendHelp() {
+    if (!await run('/safety/support', 'POST', { details: text }, 'We got your message')) return
+    setText('')
+    setPopup(null)
   }
 
-  if (!account || !profile) return null
-  const saveProfile = body => run('/profile', 'PUT', body)
-
-  const check = (label, on, onChange) => <label key={label} className="field check"><input type="checkbox" checked={Boolean(on)} onChange={e => onChange(e.target.checked)} /> {label}</label>
+  if (!account || !user.notifications) return null
+  const kinds = [['likes', 'Pokes and likes'], ['matches', 'Matches'], ['messages', 'Messages'], ['unlocks', 'Incognito matches']]
 
   return (
     <>
-      <Nav />
-      <h1>Settings</h1>
-      {form && (
-        <form className="box" onSubmit={submit}>
-          <h2>{forms[form].title}</h2>
-          {forms[form].fields.map(([name, label, type]) => <label key={name} className="field">{label}<input type={type} value={values[name] || ''} onChange={e => setValues({ ...values, [name]: e.target.value })} required /></label>)}
-          <button>{form === 'delete' ? 'Delete' : 'Save'}</button>
-          <button type="button" onClick={() => setForm('')}>Cancel</button>
-        </form>
-      )}
-      <div className="box">
-        <h2>Account</h2>
-        <div className="item"><span>{account.email}</span><button onClick={() => openForm('email')}>Change</button></div>
-        <div className="item"><span>{account.phone}</span><button onClick={() => openForm('phone')}>Change</button></div>
-        <div className="item"><span>Plan: {account.plan}</span><button onClick={() => run('/account/plan', 'PUT', { plan: account.plan === 'free' ? 'premium' : 'free' })}>{account.plan === 'free' ? 'Go premium' : 'Go free'}</button></div>
-      </div>
-      <div className="box">
-        <h2>Discovery</h2>
-        {check('Show me in Discover', profile.discoverable, discoverable => saveProfile({ discoverable }))}
-        {check('Use my interests in Incognito', profile.anonymousDiscovery, anonymousDiscovery => saveProfile({ anonymousDiscovery }))}
-      </div>
-      <div className="box">
-        <h2>Show on my profile</h2>
-        {Object.keys(visibility).map(name => check(visibility[name], profile.visibility[name], on => saveProfile({ visibility: { [name]: on } })))}
-      </div>
-      <div className="box">
-        <h2>Notifications</h2>
-        {Object.keys(alerts).map(name => check(alerts[name], profile.notifications[name], on => run('/profile/notifications', 'PUT', { [name]: on })))}
-      </div>
-      {blocked.length > 0 && (
-        <div className="box">
-          <h2>Blocked people</h2>
-          {blocked.map(person => <div key={person.userId} className="item"><span>{person.firstName}</span><button onClick={() => run('/safety/unblock', 'POST', { userId: person.userId }, 'Unblocked')}>Unblock</button></div>)}
+      <TopBar title="Settings" back="/me" />
+      <div className="body">
+        {user.news.length > 0 && <><h3 className="lab">Latest</h3><div className="grp">{user.news.slice(0, 5).map((item) => <Link key={item.id} href={item.link || '/me'} className="opt"><span>{item.text}</span><small>{item.when}</small></Link>)}</div></>}
+
+        <h3 className="lab">Notifications</h3>
+        <div className="solo switches">{kinds.map(([id, label]) => <Switch key={id} label={label} checked={user.notifications[id]} onChange={(value) => run('/profile/notifications', 'PUT', { [id]: value })} />)}</div>
+
+        <h3 className="lab">Privacy</h3>
+        <div className="solo switches">
+          <Switch label="Show me in Discover" checked={user.discoverable} onChange={(value) => run('/profile', 'PUT', { discoverable: value })} />
+          <Switch label="Use my interests in Incognito" note="Without your name or photos" checked={user.anonymousDiscovery} onChange={(value) => run('/profile', 'PUT', { anonymousDiscovery: value })} />
         </div>
+        {hidden.length > 0 && <><h3 className="lab">Hidden people</h3><div className="grp">{hidden.map((person) => <button key={person.userId} className="opt" onClick={async () => { if (await run('/safety/unblock', 'POST', { userId: person.userId }, person.firstName + ' is back')) load() }}><span>{person.firstName}</span><small>Show again</small></button>)}</div></>}
+
+        <h3 className="lab">Account</h3>
+        <div className="grp">
+          <p className="opt"><span>Email</span><small>{account.email}</small></p>
+          <p className="opt"><span>Phone</span><small>{account.phone}</small></p>
+          <Link href="/signup?edit=yes&step=3" className="opt"><span>Password</span><small>Change ›</small></Link>
+          <button className="opt" onClick={changePlan}><span>Plan</span><small>{account.plan === 'premium' ? 'Premium, go back to free' : 'Free, go premium'} ›</small></button>
+          <button className="opt" onClick={() => setPopup('help')}><span>Help</span><small>Write to us ›</small></button>
+          <button className="opt" onClick={() => leave('/auth/logout', 'POST')}><span>Log out</span><small>›</small></button>
+          <button className="opt" onClick={() => leave('/auth/logout-all', 'POST')}><span>Log out on every device</span><small>›</small></button>
+        </div>
+        <button className="alt" style={{ marginTop: 8 }} onClick={() => setPopup('delete')}>Delete my account</button>
+      </div>
+      <MenuBar active="Me" user={user} />
+
+      {popup === 'help' && (
+        <Sheet title="How can we help?" onClose={() => setPopup(null)}>
+          <textarea className="in" maxLength="2000" placeholder="Your message" aria-label="Your message" value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="go" style={{ marginTop: 12 }} disabled={text.trim() === ''} onClick={sendHelp}>Send</button>
+        </Sheet>
       )}
-      <button onClick={() => openForm('support')}>Contact support</button>
-      <button onClick={logout}>Log out</button>
-      <button onClick={logoutAll}>Log out on all devices</button>
-      <button onClick={() => openForm('delete')}>Delete account</button>
+      {popup === 'delete' && (
+        <Sheet title="Delete your account?" onClose={() => setPopup(null)}>
+          <p>This deletes your profile, photos, likes and chats for good.</p>
+          <button className="go" style={{ marginTop: 12 }} onClick={() => leave('/account', 'DELETE', { confirm: 'DELETE' })}>Delete everything</button>
+        </Sheet>
+      )}
     </>
   )
 }

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { api } from '../lib/api'
+import { api } from '../utils/api'
 
 export default function AdminBlock({ block, onChange, toast }) {
   async function run(path, method, body) {

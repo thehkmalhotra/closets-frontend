@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import AdminNav from '../../components/AdminNav'
 import Table from '../../components/Table'
-import { api } from '../../lib/api'
-import { percent } from '../../lib/format'
+import { api } from '../../utils/api'
+import { percent } from '../../utils/format'
 
 const names = {
   users: 'Users', newUsers: 'New in 7 days', activeToday: 'Active today', activeWeek: 'Active in 7 days', discovering: 'In discovery', averageCompleteness: 'Average profile %',

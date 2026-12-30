@@ -4,8 +4,8 @@ import Link from 'next/link'
 import AdminNav from '../../../components/AdminNav'
 import AdminBlock from '../../../components/AdminBlock'
 import Table from '../../../components/Table'
-import { api } from '../../../lib/api'
-import { percent, timeAgo } from '../../../lib/format'
+import { api } from '../../../utils/api'
+import { percent, timeAgo } from '../../../utils/format'
 
 export default function UserPage({ toast }) {
   const router = useRouter()
@@ -34,9 +34,9 @@ export default function UserPage({ toast }) {
   const link = (userId, name) => <Link href={`/admin/users/${userId}`}>{name}</Link>
   const wants = profile?.preferences
   const facts = profile && {
-    Gender: [profile.gender, profile.genderDetail].filter(Boolean).join(', '), Pronouns: profile.pronouns.join(', '), Height: profile.height && `${profile.height} cm`, Sexuality: profile.sexuality,
-    'Looking for': profile.intent, Relationship: profile.relationshipType, Ethnicity: profile.ethnicity.join(', '), Religion: profile.religion.join(', '), Job: profile.job, Hometown: profile.hometown,
-    City: profile.city, 'Wants to meet': wants.interestedIn.join(', '), 'Wants ages': `${wants.ageMin} to ${wants.ageMax}`, 'Within': `${wants.maxDistance} km`, 'Only looking for': wants.intents.join(', ')
+    Gender: profile.gender, Pronouns: profile.pronouns.join(', '), Height: profile.height && `${profile.height} cm`, Sexuality: profile.sexuality,
+    'Looking for': profile.intent, Relationship: profile.relationshipType, Ethnicity: profile.ethnicity.join(', '), Job: profile.job, School: profile.school, Languages: profile.languages, Drinking: profile.drinking, Smoking: profile.smoking, Children: profile.children,
+    City: profile.city, 'Wants to meet': wants.interestedIn.join(', '), 'Wants ages': `${wants.ageMin} to ${wants.ageMax}`, 'Within': `${wants.maxDistance} km`, Dealbreakers: profile.dealbreakers.join(', ')
   }
 
   return (
